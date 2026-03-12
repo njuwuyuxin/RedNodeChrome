@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "RedNote Chrome",
+  "version": "0.1.0",
+  "description": "A Chrome extension starter project.",
+  "action": {
+    "default_title": "RedNote Chrome",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "assets/background.js",
+    "type": "module"
+  },
+  "permissions": ["storage", "activeTab", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["assets/content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
+
