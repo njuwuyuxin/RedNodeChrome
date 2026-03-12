@@ -9,5 +9,5 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["chrome", "node"]
   },
-  "include": ["src/**/*.ts", "vite.config.ts"]
+  "include": ["src/background.ts", "vite.config.ts"]
 }

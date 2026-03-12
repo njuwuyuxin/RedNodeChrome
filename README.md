@@ -1,6 +1,6 @@
 # RedNoteChrome
 
-Chrome extension starter based on Manifest V3 + TypeScript + Vite.
+Chrome extension for opening Xiaohongshu in a distraction-style mini window.
 
 ## 1. Install dependencies
 
@@ -23,11 +23,22 @@ The output is generated in `dist/`.
 3. Click **Load unpacked**.
 4. Select `E:\GitRepositories\RedNoteChrome\dist`.
 
-## 4. Development mode (watch build)
+## 4. How it works
+
+- Click the extension icon to open (or focus) a dedicated Xiaohongshu mini window.
+- The mini window opens with a default `9:16` style size and can be resized manually.
+- Window position and size are remembered automatically.
+- Login state is shared with your normal Chrome tabs under the same profile.
+
+## 5. Boss key shortcuts
+
+- `Ctrl+Shift+X` (`Command+Shift+X` on macOS): minimize/restore mini window.
+- `boss-close` command is available in `chrome://extensions/shortcuts` (you can assign your own key).
+
+## 6. Development mode (watch build)
 
 ```powershell
 npm.cmd run dev
 ```
 
 After source updates, click **Reload** on the extension card in Chrome.
-

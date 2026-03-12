@@ -10,9 +10,7 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       input: {
-        popup: resolve(rootDir, "popup.html"),
-        background: resolve(rootDir, "src/background.ts"),
-        content: resolve(rootDir, "src/content.ts")
+        background: resolve(rootDir, "src/background.ts")
       },
       output: {
         entryFileNames: "assets/[name].js",

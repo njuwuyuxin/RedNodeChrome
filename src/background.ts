@@ -1,9 +1,215 @@
+const XHS_HOME_URL = "https://www.xiaohongshu.com/explore";
+const WINDOW_ID_KEY = "xhs_window_id";
+const WINDOW_BOUNDS_KEY = "xhs_window_bounds";
+const DEFAULT_WIDTH = 432;
+const DEFAULT_HEIGHT = Math.round((DEFAULT_WIDTH * 16) / 9);
+
+type StoredBounds = {
+  left?: number;
+  top?: number;
+  width: number;
+  height: number;
+};
+
+let cachedWindowId: number | null = null;
+
+function runSafely(task: () => Promise<void>): void {
+  void task().catch((error: unknown) => {
+    console.error("[RedNoteChrome] Background task failed:", error);
+  });
+}
+
+function isXhsUrl(url?: string): boolean {
+  return typeof url === "string" && url.startsWith("https://www.xiaohongshu.com/");
+}
+
+function windowContainsXhsTab(win: chrome.windows.Window | null): boolean {
+  return Boolean(win?.tabs?.some((tab) => isXhsUrl(tab.url)));
+}
+
+function normalizeBounds(data: unknown): StoredBounds {
+  if (typeof data !== "object" || data === null) {
+    return { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT };
+  }
+
+  const candidate = data as Partial<StoredBounds>;
+  const width = typeof candidate.width === "number" ? candidate.width : DEFAULT_WIDTH;
+  const height = typeof candidate.height === "number" ? candidate.height : DEFAULT_HEIGHT;
+
+  return {
+    left: typeof candidate.left === "number" ? candidate.left : undefined,
+    top: typeof candidate.top === "number" ? candidate.top : undefined,
+    width: Math.max(320, Math.round(width)),
+    height: Math.max(568, Math.round(height))
+  };
+}
+
+async function getTrackedWindowId(): Promise<number | null> {
+  if (cachedWindowId !== null) return cachedWindowId;
+
+  const result = await chrome.storage.local.get(WINDOW_ID_KEY);
+  const value = result[WINDOW_ID_KEY];
+  if (typeof value === "number") {
+    cachedWindowId = value;
+    return value;
+  }
+
+  return null;
+}
+
+async function setTrackedWindowId(windowId: number | null): Promise<void> {
+  cachedWindowId = windowId;
+  if (windowId === null) {
+    await chrome.storage.local.remove(WINDOW_ID_KEY);
+    return;
+  }
+  await chrome.storage.local.set({ [WINDOW_ID_KEY]: windowId });
+}
+
+async function getWindowById(windowId: number): Promise<chrome.windows.Window | null> {
+  try {
+    return await chrome.windows.get(windowId, { populate: true });
+  } catch {
+    return null;
+  }
+}
+
+async function getStoredBounds(): Promise<StoredBounds> {
+  const result = await chrome.storage.local.get(WINDOW_BOUNDS_KEY);
+  return normalizeBounds(result[WINDOW_BOUNDS_KEY]);
+}
+
+async function saveBounds(win: chrome.windows.Window): Promise<void> {
+  if (win.id === undefined || win.state !== "normal") return;
+  if (typeof win.width !== "number" || typeof win.height !== "number") return;
+
+  const bounds: StoredBounds = {
+    width: win.width,
+    height: win.height
+  };
+  if (typeof win.left === "number") bounds.left = win.left;
+  if (typeof win.top === "number") bounds.top = win.top;
+
+  await chrome.storage.local.set({ [WINDOW_BOUNDS_KEY]: bounds });
+}
+
+async function findFishWindow(): Promise<chrome.windows.Window | null> {
+  const trackedId = await getTrackedWindowId();
+  if (trackedId !== null) {
+    const trackedWindow = await getWindowById(trackedId);
+    if (windowContainsXhsTab(trackedWindow)) {
+      return trackedWindow;
+    }
+    await setTrackedWindowId(null);
+  }
+
+  const popupWindows = await chrome.windows.getAll({
+    populate: true,
+    windowTypes: ["popup"]
+  });
+  const matched = popupWindows.find((win) => windowContainsXhsTab(win)) ?? null;
+  if (matched?.id !== undefined) {
+    await setTrackedWindowId(matched.id);
+  }
+  return matched;
+}
+
+async function focusWindow(win: chrome.windows.Window): Promise<void> {
+  if (win.id === undefined) return;
+
+  if (win.state === "minimized") {
+    await chrome.windows.update(win.id, { state: "normal", focused: true });
+    return;
+  }
+
+  await chrome.windows.update(win.id, { focused: true });
+}
+
+async function createFishWindow(): Promise<chrome.windows.Window | null> {
+  const bounds = await getStoredBounds();
+  const created = await chrome.windows.create({
+    url: XHS_HOME_URL,
+    type: "popup",
+    focused: true,
+    left: bounds.left,
+    top: bounds.top,
+    width: bounds.width,
+    height: bounds.height
+  });
+
+  if (!created) return null;
+
+  if (created.id !== undefined) {
+    await setTrackedWindowId(created.id);
+  }
+  return created;
+}
+
+async function openOrFocusFishWindow(): Promise<void> {
+  const existing = await findFishWindow();
+  if (existing) {
+    await focusWindow(existing);
+    return;
+  }
+  await createFishWindow();
+}
+
+async function toggleBossWindow(): Promise<void> {
+  const existing = await findFishWindow();
+  if (!existing || existing.id === undefined) return;
+
+  if (existing.state === "minimized") {
+    await chrome.windows.update(existing.id, { state: "normal", focused: true });
+    return;
+  }
+
+  await chrome.windows.update(existing.id, { state: "minimized" });
+}
+
+async function closeBossWindow(): Promise<void> {
+  const existing = await findFishWindow();
+  if (!existing || existing.id === undefined) return;
+  await chrome.windows.remove(existing.id);
+}
+
 chrome.runtime.onInstalled.addListener(() => {
-  console.log("[RedNoteChrome] Extension installed.");
+  runSafely(async () => {
+    await chrome.storage.local.set({
+      [WINDOW_BOUNDS_KEY]: { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT } satisfies StoredBounds
+    });
+    console.log("[RedNoteChrome] Extension installed.");
+  });
 });
 
-chrome.action.onClicked.addListener(async (tab) => {
-  if (!tab.id) return;
-  console.log("[RedNoteChrome] Action clicked on tab:", tab.id);
+chrome.action.onClicked.addListener(() => {
+  runSafely(openOrFocusFishWindow);
 });
 
+chrome.commands.onCommand.addListener((command) => {
+  runSafely(async () => {
+    if (command === "boss-toggle") {
+      await toggleBossWindow();
+      return;
+    }
+    if (command === "boss-close") {
+      await closeBossWindow();
+    }
+  });
+});
+
+chrome.windows.onBoundsChanged.addListener((win) => {
+  runSafely(async () => {
+    const trackedId = await getTrackedWindowId();
+    if (trackedId === null || win.id !== trackedId) return;
+    await saveBounds(win);
+  });
+});
+
+chrome.windows.onRemoved.addListener((windowId) => {
+  runSafely(async () => {
+    const trackedId = await getTrackedWindowId();
+    if (trackedId === windowId) {
+      await setTrackedWindowId(null);
+    }
+  });
+});

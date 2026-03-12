@@ -2,23 +2,25 @@
   "manifest_version": 3,
   "name": "RedNote Chrome",
   "version": "0.1.0",
-  "description": "A Chrome extension starter project.",
+  "description": "A distraction-style Xiaohongshu mini window.",
   "action": {
-    "default_title": "RedNote Chrome",
-    "default_popup": "popup.html"
+    "default_title": "Open Xiaohongshu Mini Window"
   },
   "background": {
     "service_worker": "assets/background.js",
     "type": "module"
   },
-  "permissions": ["storage", "activeTab", "scripting"],
-  "host_permissions": ["<all_urls>"],
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["assets/content.js"],
-      "run_at": "document_idle"
+  "permissions": ["storage", "tabs", "windows"],
+  "commands": {
+    "boss-toggle": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+X",
+        "mac": "Command+Shift+X"
+      },
+      "description": "Hide or restore the Xiaohongshu mini window"
+    },
+    "boss-close": {
+      "description": "Close the Xiaohongshu mini window"
     }
-  ]
+  }
 }
-
