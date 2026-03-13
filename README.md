@@ -43,3 +43,13 @@ npm.cmd run dev
 ```
 
 After source updates, click **Reload** on the extension card in Chrome.
+
+## 7. Create release zip
+
+```powershell
+npm.cmd run release:zip
+```
+
+This command validates versions, runs typecheck/build, and generates:
+
+`release/rednotechrome-v<version>.zip`
