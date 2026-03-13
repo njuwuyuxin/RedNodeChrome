@@ -1,4 +1,5 @@
 const XHS_HOME_URL = "https://www.xiaohongshu.com/explore";
+const WINDOW_ICON_URL = chrome.runtime.getURL("icons/icon-32.png");
 const WINDOW_ID_KEY = "xhs_window_id";
 const WINDOW_BOUNDS_KEY = "xhs_window_bounds";
 const DEFAULT_WIDTH = 432;
@@ -20,7 +21,8 @@ function runSafely(task: () => Promise<void>): void {
 }
 
 function isXhsUrl(url?: string): boolean {
-  return typeof url === "string" && url.startsWith("https://www.xiaohongshu.com/");
+  if (typeof url !== "string") return false;
+  return /^https:\/\/([^/]+\.)?xiaohongshu\.(com|cn)\//.test(url);
 }
 
 function windowContainsXhsTab(win: chrome.windows.Window | null): boolean {
@@ -97,7 +99,7 @@ async function findFishWindow(): Promise<chrome.windows.Window | null> {
   const trackedId = await getTrackedWindowId();
   if (trackedId !== null) {
     const trackedWindow = await getWindowById(trackedId);
-    if (windowContainsXhsTab(trackedWindow)) {
+    if (trackedWindow) {
       return trackedWindow;
     }
     await setTrackedWindowId(null);
@@ -142,24 +144,105 @@ async function createFishWindow(): Promise<chrome.windows.Window | null> {
   if (created.id !== undefined) {
     await setTrackedWindowId(created.id);
   }
+  const createdTabId = created.tabs?.[0]?.id;
+  if (createdTabId !== undefined) {
+    await applyWindowIconToTab(createdTabId);
+  }
   return created;
+}
+
+async function applyWindowIconToTab(tabId: number): Promise<void> {
+  let tab: chrome.tabs.Tab;
+  try {
+    tab = await chrome.tabs.get(tabId);
+  } catch {
+    return;
+  }
+  if (!isXhsUrl(tab.url)) return;
+
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      args: [WINDOW_ICON_URL],
+      func: (iconUrl: string) => {
+        if (!document.head) return;
+        for (const link of document.querySelectorAll('link[rel*="icon"]')) {
+          link.remove();
+        }
+        const icon = document.createElement("link");
+        icon.rel = "icon";
+        icon.type = "image/png";
+        icon.href = iconUrl;
+        document.head.appendChild(icon);
+      }
+    });
+  } catch {
+    // Best effort only: some pages may block or override favicon quickly.
+  }
+}
+
+async function ensureXhsTabInWindow(windowId: number): Promise<number | null> {
+  let tabs: chrome.tabs.Tab[];
+  try {
+    tabs = await chrome.tabs.query({ windowId });
+  } catch {
+    return null;
+  }
+
+  const xhsTab = tabs.find((tab) => isXhsUrl(tab.url));
+  if (xhsTab?.id !== undefined) return xhsTab.id;
+
+  const targetTab = tabs.find((tab) => tab.active) ?? tabs[0];
+  if (targetTab?.id !== undefined) {
+    try {
+      const updated = await chrome.tabs.update(targetTab.id, { url: XHS_HOME_URL, active: true });
+      return updated?.id ?? targetTab.id;
+    } catch {
+      // Tab may disappear between query and update; fallback to creating a new tab.
+    }
+  }
+
+  try {
+    const createdTab = await chrome.tabs.create({ windowId, url: XHS_HOME_URL, active: true });
+    return createdTab.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 async function openOrFocusFishWindow(): Promise<void> {
   const existing = await findFishWindow();
-  if (existing) {
+  if (existing?.id !== undefined) {
     await focusWindow(existing);
+    const ensuredTabId = await ensureXhsTabInWindow(existing.id);
+    if (ensuredTabId === null) {
+      await setTrackedWindowId(null);
+      await createFishWindow();
+    } else {
+      await applyWindowIconToTab(ensuredTabId);
+    }
     return;
   }
+
   await createFishWindow();
 }
 
 async function toggleBossWindow(): Promise<void> {
   const existing = await findFishWindow();
-  if (!existing || existing.id === undefined) return;
+  if (!existing || existing.id === undefined) {
+    await openOrFocusFishWindow();
+    return;
+  }
 
   if (existing.state === "minimized") {
     await chrome.windows.update(existing.id, { state: "normal", focused: true });
+    const ensuredTabId = await ensureXhsTabInWindow(existing.id);
+    if (ensuredTabId === null) {
+      await setTrackedWindowId(null);
+      await createFishWindow();
+    } else {
+      await applyWindowIconToTab(ensuredTabId);
+    }
     return;
   }
 
@@ -174,9 +257,12 @@ async function closeBossWindow(): Promise<void> {
 
 chrome.runtime.onInstalled.addListener(() => {
   runSafely(async () => {
-    await chrome.storage.local.set({
-      [WINDOW_BOUNDS_KEY]: { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT } satisfies StoredBounds
-    });
+    const existing = await chrome.storage.local.get(WINDOW_BOUNDS_KEY);
+    if (existing[WINDOW_BOUNDS_KEY] === undefined) {
+      await chrome.storage.local.set({
+        [WINDOW_BOUNDS_KEY]: { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT } satisfies StoredBounds
+      });
+    }
     console.log("[RedNoteChrome] Extension installed.");
   });
 });
@@ -197,10 +283,21 @@ chrome.commands.onCommand.addListener((command) => {
   });
 });
 
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  runSafely(async () => {
+    if (changeInfo.status !== "complete") return;
+    if (!isXhsUrl(tab.url)) return;
+    const trackedId = await getTrackedWindowId();
+    if (trackedId === null || tab.windowId !== trackedId) return;
+    await applyWindowIconToTab(tabId);
+  });
+});
+
 chrome.windows.onBoundsChanged.addListener((win) => {
   runSafely(async () => {
     const trackedId = await getTrackedWindowId();
     if (trackedId === null || win.id !== trackedId) return;
+
     await saveBounds(win);
   });
 });

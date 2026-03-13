@@ -33,7 +33,8 @@ The output is generated in `dist/`.
 ## 5. Boss key shortcuts
 
 - `Ctrl+Shift+X` (`Command+Shift+X` on macOS): minimize/restore mini window.
-- `boss-close` command is available in `chrome://extensions/shortcuts` (you can assign your own key).
+- `Ctrl+Shift+Z` (`Command+Shift+L` on macOS): close mini window.
+- You can change shortcuts in `chrome://extensions/shortcuts`.
 
 ## 6. Development mode (watch build)
 

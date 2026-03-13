@@ -3,14 +3,38 @@
   "name": "RedNote Chrome",
   "version": "0.1.0",
   "description": "A distraction-style Xiaohongshu mini window.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "action": {
-    "default_title": "Open Xiaohongshu Mini Window"
+    "default_title": "Open Xiaohongshu Mini Window",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
   },
   "background": {
     "service_worker": "assets/background.js",
     "type": "module"
   },
-  "permissions": ["storage", "tabs", "windows"],
+  "permissions": ["storage", "tabs", "windows", "scripting"],
+  "host_permissions": [
+    "https://*.xiaohongshu.com/*",
+    "https://*.xiaohongshu.cn/*"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/*.png"],
+      "matches": [
+        "https://*.xiaohongshu.com/*",
+        "https://*.xiaohongshu.cn/*"
+      ]
+    }
+  ],
   "commands": {
     "boss-toggle": {
       "suggested_key": {
@@ -20,6 +44,10 @@
       "description": "Hide or restore the Xiaohongshu mini window"
     },
     "boss-close": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Z",
+        "mac": "Command+Shift+L"
+      },
       "description": "Close the Xiaohongshu mini window"
     }
   }
