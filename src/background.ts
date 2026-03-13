@@ -1,5 +1,4 @@
 const XHS_HOME_URL = "https://www.xiaohongshu.com/explore";
-const WINDOW_ICON_URL = chrome.runtime.getURL("icons/icon-32.png");
 const WINDOW_ID_KEY = "xhs_window_id";
 const WINDOW_BOUNDS_KEY = "xhs_window_bounds";
 const DEFAULT_WIDTH = 432;
@@ -144,41 +143,7 @@ async function createFishWindow(): Promise<chrome.windows.Window | null> {
   if (created.id !== undefined) {
     await setTrackedWindowId(created.id);
   }
-  const createdTabId = created.tabs?.[0]?.id;
-  if (createdTabId !== undefined) {
-    await applyWindowIconToTab(createdTabId);
-  }
   return created;
-}
-
-async function applyWindowIconToTab(tabId: number): Promise<void> {
-  let tab: chrome.tabs.Tab;
-  try {
-    tab = await chrome.tabs.get(tabId);
-  } catch {
-    return;
-  }
-  if (!isXhsUrl(tab.url)) return;
-
-  try {
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      args: [WINDOW_ICON_URL],
-      func: (iconUrl: string) => {
-        if (!document.head) return;
-        for (const link of document.querySelectorAll('link[rel*="icon"]')) {
-          link.remove();
-        }
-        const icon = document.createElement("link");
-        icon.rel = "icon";
-        icon.type = "image/png";
-        icon.href = iconUrl;
-        document.head.appendChild(icon);
-      }
-    });
-  } catch {
-    // Best effort only: some pages may block or override favicon quickly.
-  }
 }
 
 async function ensureXhsTabInWindow(windowId: number): Promise<number | null> {
@@ -218,8 +183,6 @@ async function openOrFocusFishWindow(): Promise<void> {
     if (ensuredTabId === null) {
       await setTrackedWindowId(null);
       await createFishWindow();
-    } else {
-      await applyWindowIconToTab(ensuredTabId);
     }
     return;
   }
@@ -240,8 +203,6 @@ async function toggleBossWindow(): Promise<void> {
     if (ensuredTabId === null) {
       await setTrackedWindowId(null);
       await createFishWindow();
-    } else {
-      await applyWindowIconToTab(ensuredTabId);
     }
     return;
   }
@@ -280,16 +241,6 @@ chrome.commands.onCommand.addListener((command) => {
     if (command === "boss-close") {
       await closeBossWindow();
     }
-  });
-});
-
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  runSafely(async () => {
-    if (changeInfo.status !== "complete") return;
-    if (!isXhsUrl(tab.url)) return;
-    const trackedId = await getTrackedWindowId();
-    if (trackedId === null || tab.windowId !== trackedId) return;
-    await applyWindowIconToTab(tabId);
   });
 });
 

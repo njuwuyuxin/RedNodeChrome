@@ -21,20 +21,7 @@
     "service_worker": "assets/background.js",
     "type": "module"
   },
-  "permissions": ["storage", "tabs", "windows", "scripting"],
-  "host_permissions": [
-    "https://*.xiaohongshu.com/*",
-    "https://*.xiaohongshu.cn/*"
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["icons/*.png"],
-      "matches": [
-        "https://*.xiaohongshu.com/*",
-        "https://*.xiaohongshu.cn/*"
-      ]
-    }
-  ],
+  "permissions": ["storage", "tabs", "windows"],
   "commands": {
     "boss-toggle": {
       "suggested_key": {
